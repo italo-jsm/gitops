@@ -1,0 +1,142 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: openclaw
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openclaw
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: openclaw
+    spec:
+      automountServiceAccountToken: false
+      # The existing Ollama proxy accepts only the pod subnet on this node.
+      nodeSelector:
+        kubernetes.io/hostname: italo-ubuntu
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: init-config
+          image: ghcr.io/openclaw/openclaw:2026.11.8
+          command:
+            - /bin/sh
+            - -ec
+            - |
+              umask 077
+              mkdir -p /data/state /data/update-captures /tmp-volume/gateway-tmp
+              chmod 1777 /tmp-volume/gateway-tmp
+              if [ ! -f /data/state/openclaw.json ]; then
+                cp /seed/openclaw.json /data/state/openclaw.json.tmp
+                mv /data/state/openclaw.json.tmp /data/state/openclaw.json
+              fi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: config
+              mountPath: /seed
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp-volume
+      containers:
+        - name: gateway
+          image: ghcr.io/openclaw/openclaw:2026.11.8
+          command: ["node", "/app/dist/index.js", "gateway", "run"]
+          ports:
+            - name: gateway
+              containerPort: 18789
+          env:
+            - name: HOME
+              value: /home/node
+            - name: XDG_CACHE_HOME
+              value: /home/node/.openclaw/.cache
+            - name: OPENCLAW_GATEWAY_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: openclaw-secrets
+                  key: gateway-token
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          startupProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - >
+                  fetch('http://127.0.0.1:18789/readyz')
+                  .then(async r => { if (!r.ok || (await r.json()).ready !== true) process.exit(1); })
+                  .catch(() => process.exit(1))
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - >
+                  fetch('http://127.0.0.1:18789/readyz')
+                  .then(async r => { if (!r.ok || (await r.json()).ready !== true) process.exit(1); })
+                  .catch(() => process.exit(1))
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - node
+                - -e
+                - >
+                  fetch('http://127.0.0.1:18789/healthz')
+                  .then(async r => { if (!r.ok || (await r.json()).ok !== true) process.exit(1); })
+                  .catch(() => process.exit(1))
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: data
+              mountPath: /home/node/.openclaw
+              subPath: state
+            - name: data
+              mountPath: /home/node/.openclaw.update-captures
+              subPath: update-captures
+            - name: tmp
+              mountPath: /tmp
+              subPath: gateway-tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: openclaw-data
+        - name: config
+          configMap:
+            name: openclaw-config
+        - name: tmp
+          emptyDir: {}
