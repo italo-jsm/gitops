@@ -15,6 +15,7 @@ spec:
         app.kubernetes.io/name: n8n
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
@@ -30,13 +31,17 @@ spec:
               containerPort: 5678
           env:
             - name: N8N_HOST
-              value: localhost
+              value: flow.italomariano.dev.br
+            - name: N8N_PROTOCOL
+              value: https
+            - name: N8N_PROXY_HOPS
+              value: "2"
             - name: N8N_LISTEN_ADDRESS
               value: "0.0.0.0"
             - name: N8N_EDITOR_BASE_URL
-              value: http://localhost:5678/
+              value: https://flow.italomariano.dev.br/
             - name: WEBHOOK_URL
-              value: http://localhost:5678/
+              value: https://flow.italomariano.dev.br/
             - name: GENERIC_TIMEZONE
               value: America/Sao_Paulo
             - name: N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS
