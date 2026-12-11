@@ -17,7 +17,7 @@ spec:
         - name: ghcr-credentials
       containers:
         - name: ai
-          image: ghcr.io/italo-jsm/ai@sha256:488f06bf81b7ffa0a74b30591ad30e38ed38aca0d29ea01758cadd1ca139b329
+          image: ghcr.io/italo-jsm/ai@sha256:f6406ab0eb61751be0c0cb6c02cc136d1ac48bc5c28961baa5dd4da20a25b7ef
           ports:
             - name: http
               containerPort: 8080
