@@ -150,7 +150,11 @@ spec:
             - name: tmp
               mountPath: /tmp
               subPath: gateway-tmp
+            - name: npm-cache
+              mountPath: /home/node/.npm
       volumes:
+        - name: npm-cache
+          emptyDir: {}
         - name: data
           persistentVolumeClaim:
             claimName: openclaw-data
